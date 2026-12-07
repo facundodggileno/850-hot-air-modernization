@@ -1,0 +1,21 @@
+name: Experimental ESP32 build and ZC unit test
+on:
+  push:
+    branches: ['experimental/**']
+  pull_request:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: g++ -std=c++17 -Wall -Wextra -Werror tests/zc_v350.cpp -o /tmp/zc_test && /tmp/zc_test
+      - uses: arduino/setup-arduino-cli@v2
+      - run: |
+          arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core install esp32:esp32@3.3.5 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli lib install hd44780
+          arduino-cli compile --fqbn esp32:esp32:esp32s3 --output-dir build/experimental firmware/esp32/Hony850Pro_ESP32S3_v3_5_0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: esp32-v3.5.0-experimental-build
+          path: build/experimental
