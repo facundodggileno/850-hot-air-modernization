@@ -86,7 +86,8 @@ void App::flowTick(uint32_t now){
      (stand_ && !standPermittedForTune())){
    arm_=ArmStage::Idle;return;
  }
- if(!thermal_.fresh(now) || !Hardware::zcHealthy() || air_<Cfg::AIR_MIN_HEAT)return;
+ if(zcPaused_ || Hardware::zcStats().recovered!=seenZcRecoveries_ || Hardware::zcFatal() ||
+    !thermal_.fresh(now) || !Hardware::zcHealthy() || air_<Cfg::AIR_MIN_HEAT)return;
  if(arm_==ArmStage::Ready && monitoredPump_!=effectiveAir()){
    monitoredPump_=effectiveAir();gateWindowSince_=now;gateBaseline_=Hardware::counters();
  }
@@ -449,6 +450,11 @@ void App::controlTick(uint32_t now){
    cooldown_=false;chirp(2200,65);
  }
  // Never allow a single lost crossing to keep driving. Restore only after two valid intervals.
+ const auto zcNow=Hardware::zcStats();
+ if(zcNow.recovered!=seenZcRecoveries_){
+   if(heatRequest_)zcPaused_=true;
+   seenZcRecoveries_=zcNow.recovered;
+ }
  if(heatRequest_ && Hardware::zcFatal()){trip(Fault::ZeroCross,now);return;}
  if(heatRequest_ && !Hardware::zcHealthy()){
    Hardware::heatOff();Hardware::pump(100);duty_=0;zcPaused_=true;
@@ -458,7 +464,13 @@ void App::controlTick(uint32_t now){
    zcPaused_=false;pid_.reset();lastPidSampleSequence_=0;
    if(heatRequest_){
      fastB_=false;fastHeatActive_=false;
-     startFlow(now); // reverify pump and preflow after any sync interruption
+     if(arm_!=ArmStage::Ready)startFlow(now); // restart only incomplete preflow
+     else { // already verified: restore normal air, reset gate window and resume
+       Hardware::heatOff();duty_=0;monitoredPump_=255;
+       gateWindowSince_=now;gateBaseline_=Hardware::counters();
+       Hardware::pump((uint8_t)air_);
+       Serial.println(F("ZC RECOVERED: NORMAL CONTROL"));
+     }
    }
  }
  if(fastB_ && (view_==View::Tuning || air_<=HONY_FAST_B_AIR_PCT ||
@@ -478,7 +490,7 @@ void App::controlTick(uint32_t now){
  }
  const bool canDrive=allowHeat(now);
  const SafetyInput si={heatRequest_,canDrive,view_==View::Tuning,
-   thermal_.fresh(now),Hardware::zcHealthy(),Hardware::stalled(),
+   thermal_.fresh(now),!Hardware::zcFatal(),Hardware::stalled(),
    thermal_.bigRise(),thermal_.bigDrop(),t.raw,t.outletEst,(float)setpoint_,duty_};
  const Fault unsafe=safety_.check(si,now);
  if(unsafe!=Fault::None){trip(unsafe,now);return;}

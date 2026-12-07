@@ -39,7 +39,7 @@ class App {
   uint32_t channelSavedUntil_;
   bool readyBeepArmed_,fastHeatActive_;
   bool fastB_=false, zcPaused_=false, maintenance_=false;
-  uint32_t fastBSince_=0;
+  uint32_t fastBSince_=0, seenZcRecoveries_=0;
   uint8_t monitoredPump_=255;
   void enterMaintenance(uint32_t now);
   uint8_t effectiveAir() const;
